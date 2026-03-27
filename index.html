@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>坪単価・平米単価 計算ツール</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif; background: #f5f5f5; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.card { background: #fff; border-radius: 16px; padding: 32px; max-width: 540px; width: 100%; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+h1 { font-size: 18px; font-weight: 600; color: #111; margin-bottom: 24px; }
+.section-label { font-size: 15px; color: #666; margin-bottom: 10px; font-weight: 500; }
+.input-row { display: flex; gap: 10px; margin-bottom: 16px; }
+.input-group { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.input-group label { font-size: 14px; color: #555; font-weight: 500; }
+.input-group input { background: #f5f5f5; border: 1px solid #ddd; border-radius: 8px; padding: 14px; font-size: 18px; color: #111; width: 100%; transition: border-color 0.15s; }
+.input-group input:focus { outline: none; border-color: #555; }
+.input-group input::placeholder { color: #aaa; font-size: 13px; }
+.input-group .unit { font-size: 14px; color: #999; }
+.divider { border: none; border-top: 1px solid #eee; margin: 22px 0; }
+.result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.result-card { background: #f5f5f5; border-radius: 8px; padding: 16px 18px; }
+.result-card .r-label { font-size: 15px; color: #666; margin-bottom: 6px; font-weight: 500; }
+.result-card .r-value { font-size: 22px; font-weight: 600; color: #111; }
+.result-card .r-unit { font-size: 14px; color: #999; margin-top: 2px; }
+.result-card.highlight { background: #EBF4FF; }
+.result-card.highlight .r-label { color: #2563EB; }
+.result-card.highlight .r-value { color: #1D4ED8; }
+.conversion-row { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 14px; }
+.conversion-item { font-size: 14px; color: #777; }
+.conversion-item span { color: #333; font-weight: 500; }
+.note { font-size: 13px; color: #aaa; margin-top: 12px; }
+.reset-btn { margin-top: 16px; font-size: 14px; color: #666; background: none; border: 1px solid #ddd; border-radius: 8px; padding: 8px 18px; cursor: pointer; }
+.reset-btn:hover { background: #f5f5f5; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>坪単価・平米単価 計算ツール</h1>
+  <p class="section-label">面積と価格を入力してください（どれか1つでも計算できます）</p>
+  <div class="input-row">
+    <div class="input-group">
+      <label>価格</label>
+      <input type="number" id="price" placeholder="数値を入力" min="0" step="any">
+      <span class="unit">万円</span>
+    </div>
+    <div class="input-group">
+      <label>面積（㎡）</label>
+      <input type="number" id="sqm" placeholder="数値を入力" min="0" step="any">
+      <span class="unit">㎡</span>
+    </div>
+    <div class="input-group">
+      <label>面積（坪）</label>
+      <input type="number" id="tsubo" placeholder="数値を入力" min="0" step="any">
+      <span class="unit">坪</span>
+    </div>
+  </div>
+  <hr class="divider">
+  <p class="section-label">計算結果</p>
+  <div class="result-grid">
+    <div class="result-card highlight">
+      <div class="r-label">坪単価</div>
+      <div class="r-value" id="res-tsubo-price">—</div>
+      <div class="r-unit">万円 / 坪</div>
+    </div>
+    <div class="result-card highlight">
+      <div class="r-label">平米単価</div>
+      <div class="r-value" id="res-sqm-price">—</div>
+      <div class="r-unit">万円 / ㎡</div>
+    </div>
+    <div class="result-card">
+      <div class="r-label">坪数</div>
+      <div class="r-value" id="res-tsubo">—</div>
+      <div class="r-unit">坪</div>
+    </div>
+    <div class="result-card">
+      <div class="r-label">平米数</div>
+      <div class="r-value" id="res-sqm">—</div>
+      <div class="r-unit">㎡</div>
+    </div>
+  </div>
+  <div class="conversion-row">
+    <div class="conversion-item">1坪 = <span>3.30579</span> ㎡</div>
+    <div class="conversion-item">1㎡ = <span>0.3025</span> 坪</div>
+  </div>
+  <p class="note">※ 小数点第2位以下は四捨五入して表示しています</p>
+  <button class="reset-btn" id="reset-btn">クリア</button>
+</div>
+<script>
+const TSUBO_TO_SQM = 3.30579;
+const priceEl = document.getElementById('price');
+const sqmEl = document.getElementById('sqm');
+const tsuboEl = document.getElementById('tsubo');
+function r(v, d=2) { if (!isFinite(v)) return null; return Math.round(v * Math.pow(10,d)) / Math.pow(10,d); }
+function fmt(v) { if (v===null||v===undefined||isNaN(v)) return '—'; return v.toLocaleString('ja-JP'); }
+let updating = false;
+function calc(changed) {
+  if (updating) return; updating = true;
+  const price = parseFloat(priceEl.value) || null;
+  let sqm = parseFloat(sqmEl.value) || null;
+  let tsubo = parseFloat(tsuboEl.value) || null;
+  if (changed==='sqm' && sqm!==null) { tsubo=r(sqm*0.3025); tsuboEl.value=tsubo; }
+  else if (changed==='tsubo' && tsubo!==null) { sqm=r(tsubo*TSUBO_TO_SQM); sqmEl.value=sqm; }
+  document.getElementById('res-tsubo-price').textContent = fmt((price&&tsubo)?r(price/tsubo):null);
+  document.getElementById('res-sqm-price').textContent = fmt((price&&sqm)?r(price/sqm):null);
+  document.getElementById('res-tsubo').textContent = tsubo!==null?fmt(r(tsubo)):'—';
+  document.getElementById('res-sqm').textContent = sqm!==null?fmt(r(sqm)):'—';
+  updating = false;
+}
+priceEl.addEventListener('input', ()=>calc('price'));
+sqmEl.addEventListener('input', ()=>calc('sqm'));
+tsuboEl.addEventListener('input', ()=>calc('tsubo'));
+document.getElementById('reset-btn').addEventListener('click', ()=>{
+  priceEl.value=''; sqmEl.value=''; tsuboEl.value='';
+  ['res-tsubo-price','res-sqm-price','res-tsubo','res-sqm'].forEach(id=>{ document.getElementById(id).textContent='—'; });
+});
+</script>
+</body>
+</html>
